@@ -1,0 +1,15 @@
+[Unit]
+Description=Bot Telegram Pencatat Keuangan
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Ganti /opt/expensebot bila proyek diletakkan di lokasi lain
+WorkingDirectory=/opt/expensebot
+EnvironmentFile=/opt/expensebot/.env
+ExecStart=/opt/expensebot/venv/bin/python -m bot.main
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

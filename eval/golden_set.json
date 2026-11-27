@@ -1,0 +1,28 @@
+{
+  "deskripsi": "Set evaluasi ekstraksi transaksi Bahasa Indonesia. Dijalankan lewat eval/run_eval.py. Tanpa API key, mode cadangan regex dinilai; dengan GEMINI_API_KEY/OPENAI_API_KEY di environment, jalur AI dinilai juga.",
+  "kasus": [
+    {"teks": "beli kopi 25rb", "jenis": "pengeluaran", "jumlah": 25000},
+    {"teks": "beli kopi 25 ribu", "jenis": "pengeluaran", "jumlah": 25000},
+    {"teks": "gajian 5jt", "jenis": "pemasukan", "jumlah": 5000000},
+    {"teks": "gajian lima juta", "jenis": "pemasukan", "jumlah": 5000000},
+    {"teks": "isi bensin 50k", "jenis": "pengeluaran", "jumlah": 50000},
+    {"teks": "bayar listrik 350000", "jenis": "pengeluaran", "jumlah": 350000},
+    {"teks": "d transfer klien 2jt", "jenis": "pemasukan", "jumlah": 2000000},
+    {"teks": "terima pembayaran invoice 1500000", "jenis": "pemasukan", "jumlah": 1500000},
+    {"teks": "jajan mie ayam 15rb", "jenis": "pengeluaran", "jumlah": 15000},
+    {"teks": "bonus 1jt", "jenis": "pemasukan", "jumlah": 1000000},
+    {"teks": "bayar internet 400rb", "jenis": "pengeluaran", "jumlah": 400000},
+    {"teks": "beli sembako 1.5jt", "jenis": "pengeluaran", "jumlah": 1500000},
+    {"teks": "lunas servis motor 120rb", "jenis": "pemasukan", "jumlah": 120000},
+    {"teks": "top up ovo 100rb", "jenis": "pengeluaran", "jumlah": 100000},
+    {"teks": "beli semen 25rb #rumah", "jenis": "pengeluaran", "jumlah": 25000},
+    {"teks": "bayar tukang 800rb #rumah", "jenis": "pengeluaran", "jumlah": 800000},
+    {"teks": "gaji bulan ini 10jt", "jenis": "pemasukan", "jumlah": 10000000},
+    {"teks": "beli cat tembok 1.2jt #rumah", "jenis": "pengeluaran", "jumlah": 1200000}
+  ],
+  "bukan_transaksi": [
+    "halo bot",
+    "mau tanya dong",
+    "besok jadi nggak?"
+  ]
+}
