@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import json
 import re
@@ -16,6 +17,8 @@ SYSTEM_PROMPT = (
     "Uang masuk (gaji, terima, di transfer, bonus, di bayar, lunas) = pemasukan. "
     "Uang keluar (beli, bayar, jajan, isi, tagihan) = pengeluaran. "
     "'rb'/'ribu' = x1000, 'jt'/'juta' = x1000000. "
+    "Angka bisa tertulis sebagai kata, misal 'dua puluh lima ribu' = 25000, "
+    "'lima juta' = 5000000; ubah selalu ke bilangan bulat rupiah. "
     "Jika pesan bukan transaksi, kembalikan {\"jenis\": \"bukan_transaksi\"}."
 )
 
@@ -36,6 +39,18 @@ async def transcribe_voice(file_bytes: bytes, filename: str = "voice.ogg") -> st
     raise RuntimeError("GEMINI_API_KEY / OPENAI_API_KEY belum diisi, voice tidak bisa diproses")
 
 
+async def _gemini_post(url: str, payload: dict) -> dict:
+    """POST ke Gemini dengan retry untuk 429 (quota/rate limit)."""
+    async with httpx.AsyncClient(timeout=60) as client:
+        for attempt in range(4):
+            r = await client.post(url, params={"key": config.GEMINI_API_KEY}, json=payload)
+            if r.status_code == 429 and attempt < 3:
+                await asyncio.sleep(2 * (attempt + 1))
+                continue
+            r.raise_for_status()
+            return r.json()
+
+
 async def _transcribe_gemini(file_bytes: bytes) -> str:
     url = f"{config.GEMINI_BASE}/{config.GEMINI_TRANSCRIBE_MODEL}:generateContent"
     payload = {
@@ -46,10 +61,8 @@ async def _transcribe_gemini(file_bytes: bytes) -> str:
             ],
         }],
     }
-    async with httpx.AsyncClient(timeout=60) as client:
-        r = await client.post(url, params={"key": config.GEMINI_API_KEY}, json=payload)
-        r.raise_for_status()
-        return r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+    data = await _gemini_post(url, payload)
+    return data["candidates"][0]["content"]["parts"][0]["text"].strip()
 
 
 async def _transcribe_openai(file_bytes: bytes, filename: str) -> str:
@@ -81,6 +94,10 @@ async def ekstrak_teks(teks: str) -> dict | None:
         hasil = _ekstrak_regex(teks)
     if hasil.get("jenis") == "bukan_transaksi":
         return None
+    if isinstance(hasil.get("jumlah"), int) and hasil["jumlah"] < 1000:
+        kata = _angka_kata(teks)
+        if kata and kata > hasil["jumlah"]:
+            hasil["jumlah"] = kata  # "dua puluh lima ribu" tidak boleh jadi Rp2
     if not isinstance(hasil.get("jumlah"), int) or hasil["jumlah"] <= 0:
         return None
     return hasil
@@ -93,10 +110,8 @@ async def _ekstrak_gemini(teks: str) -> dict:
         "contents": [{"role": "user", "parts": [{"text": teks}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0},
     }
-    async with httpx.AsyncClient(timeout=30) as client:
-        r = await client.post(url, params={"key": config.GEMINI_API_KEY}, json=payload)
-        r.raise_for_status()
-        return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+    data = await _gemini_post(url, payload)
+    return json.loads(data["candidates"][0]["content"]["parts"][0]["text"])
 
 
 async def _ekstrak_openai(teks: str) -> dict:
@@ -136,19 +151,21 @@ KATA_ANGKA = {"satu": 1, "dua": 2, "tiga": 3, "empat": 4, "lima": 5, "enam": 6,
 
 
 def _angka_kata(t: str) -> int | None:
-    """Baca angka kata Bahasa Indonesia sederhana: 'lima juta', 'dua ratus ribu', 'lima belas ribu'."""
+    """Baca angka kata Bahasa Indonesia: 'dua puluh lima ribu', 'lima juta', 'dua ratus ribu'."""
+    ANGKA = "|".join(KATA_ANGKA)
     m = re.search(
-        r"(sepuluh|sebelas|seratus|seribu|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan)"
-        r"(\s+belas)?(\s+ratus)?(\s+ribu|\s+juta)?", t)
+        rf"({ANGKA})(?:\s+(belas|puluh|ratus))?(?:\s+({ANGKA}))?(?:\s+(ribu|juta))?", t)
     if not m:
         return None
     v = KATA_ANGKA[m.group(1)]
-    if m.group(2):
+    if m.group(2) == "belas":
         v += 10  # lima belas -> 15
-    elif m.group(3):
-        v *= 100  # dua ratus -> 200
+    elif m.group(2) == "puluh":
+        v = v * 10 + (KATA_ANGKA[m.group(3)] if m.group(3) else 0)  # dua puluh lima -> 25
+    elif m.group(2) == "ratus":
+        v *= 100
     if m.group(4):
-        v *= 1_000_000 if "juta" in m.group(4) else 1_000
+        v *= 1_000_000 if m.group(4) == "juta" else 1_000
     return v
 
 
